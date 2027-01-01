@@ -1,13 +1,13 @@
 {
-  "updatedAt": "2027-01-01T18:03:00+05:30",
-  "source": "Upstox Mainboard Closed IPO tracker; Chanakya Nipothi consolidated NSE/BSE closing subscription snapshot (30 Dec 2026, 17:57 IST)",
+  "updatedAt": "2027-01-01T18:10:00+05:30",
+  "source": "Dhan.co IPO allotment reports and Financial Express IPO coverage; data checked 1 Jan 2027",
   "ipos": [],
   "closed": [
     {
       "name": "Oswal Cables Limited",
       "symbol": "OSWAL CABLES",
       "priceBand": "₹100–₹106",
-      "allotmentStatus": "Allotment scheduled / verify registrar",
+      "allotmentStatus": "Check registrar for final status",
       "allotmentDate": "2026-12-31",
       "dematDate": "2027-01-01",
       "listingDate": "2027-01-04",
@@ -44,25 +44,25 @@
       "name": "Shriram Food Industry Limited",
       "symbol": "SHRIRAM FOOD",
       "priceBand": "₹52–₹57",
-      "allotmentStatus": "Allotment scheduled / verify registrar",
+      "allotmentStatus": "Allotment announced",
       "allotmentDate": "2026-12-31",
       "dematDate": "2027-01-01",
       "listingDate": "2027-01-04",
       "subscription": {
-        "total": 12.51
+        "total": 12.53
       },
       "subscriptionBreakdown": {
         "qib": 23.03,
         "nii": 24.68,
-        "retail": 7.34
+        "retail": 7.36
       },
       "subscriptionHistory": [
         {
           "day": "Final · 30 Dec",
           "qib": 23.03,
           "nii": 24.68,
-          "retail": 7.34,
-          "total": 12.51
+          "retail": 7.36,
+          "total": 12.53
         }
       ],
       "gmpHistory": [],
@@ -81,7 +81,7 @@
       "name": "Transline Technologies Limited",
       "symbol": "TRANSLINE",
       "priceBand": "₹252–₹265",
-      "allotmentStatus": "Allotment scheduled / verify registrar",
+      "allotmentStatus": "Check registrar for final status",
       "allotmentDate": "2026-12-31",
       "dematDate": "2027-01-01",
       "listingDate": "2027-01-04",
