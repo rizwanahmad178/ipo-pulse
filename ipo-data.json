@@ -1,42 +1,52 @@
 {
-  "updatedAt": "2027-01-01T18:10:00+05:30",
-  "source": "Dhan.co IPO allotment reports and Financial Express IPO coverage; data checked 1 Jan 2027",
+  "updatedAt": "2027-01-01T18:20:00+05:30",
+  "source": "Moneycontrol IPO subscription pages; January 2027 mainboard calendar",
   "ipos": [],
   "closed": [
     {
       "name": "Oswal Cables Limited",
       "symbol": "OSWAL CABLES",
       "priceBand": "₹100–₹106",
-      "allotmentStatus": "Check registrar for final status",
+      "allotmentStatus": "Allotment status: check registrar",
       "allotmentDate": "2026-12-31",
       "dematDate": "2027-01-01",
       "listingDate": "2027-01-04",
       "subscription": {
-        "total": 6.09
+        "total": 5.89
       },
       "subscriptionBreakdown": {
-        "qib": 1.46,
-        "nii": 14.59,
-        "retail": 5.09
+        "qib": 1.44,
+        "nii": 14.01,
+        "retail": 4.89
       },
       "subscriptionHistory": [
         {
-          "day": "Final · 30 Dec",
-          "qib": 1.46,
-          "nii": 14.59,
-          "retail": 5.09,
-          "total": 6.09
+          "day": "Day 1 · 28 Dec",
+          "qib": 0.17,
+          "nii": 0.41,
+          "retail": 0.56,
+          "total": 0.42
+        },
+        {
+          "day": "Day 2 · 29 Dec",
+          "qib": 0.46,
+          "nii": 1.76,
+          "retail": 1.68,
+          "total": 1.35
+        },
+        {
+          "day": "Day 3 · 30 Dec",
+          "qib": 1.44,
+          "nii": 14.01,
+          "retail": 4.89,
+          "total": 5.89
         }
       ],
       "gmpHistory": [],
       "sources": [
         {
-          "label": "Subscription data",
-          "url": "https://chanakyanipothi.com/ipo-subscription-status/"
-        },
-        {
-          "label": "IPO dates and listing",
-          "url": "https://www.indmoney.com/ipo/mainboard"
+          "label": "Moneycontrol subscription",
+          "url": "https://www.moneycontrol.com/ipo/oswal-cables-ltd-ocl04-ipodetail"
         }
       ]
     },
@@ -44,36 +54,46 @@
       "name": "Shriram Food Industry Limited",
       "symbol": "SHRIRAM FOOD",
       "priceBand": "₹52–₹57",
-      "allotmentStatus": "Allotment announced",
+      "allotmentStatus": "Allotment status: check registrar",
       "allotmentDate": "2026-12-31",
       "dematDate": "2027-01-01",
       "listingDate": "2027-01-04",
       "subscription": {
-        "total": 12.53
+        "total": 12.51
       },
       "subscriptionBreakdown": {
         "qib": 23.03,
         "nii": 24.68,
-        "retail": 7.36
+        "retail": 7.34
       },
       "subscriptionHistory": [
         {
-          "day": "Final · 30 Dec",
+          "day": "Day 1 · 28 Dec",
+          "qib": 15.6,
+          "nii": 8.04,
+          "retail": 0.49,
+          "total": 2.82
+        },
+        {
+          "day": "Day 2 · 29 Dec",
+          "qib": 15.81,
+          "nii": 13.84,
+          "retail": 2.22,
+          "total": 5.72
+        },
+        {
+          "day": "Day 3 · 30 Dec",
           "qib": 23.03,
           "nii": 24.68,
-          "retail": 7.36,
-          "total": 12.53
+          "retail": 7.34,
+          "total": 12.51
         }
       ],
       "gmpHistory": [],
       "sources": [
         {
-          "label": "Subscription data",
-          "url": "https://chanakyanipothi.com/ipo-subscription-status/"
-        },
-        {
-          "label": "IPO dates and listing",
-          "url": "https://www.indmoney.com/ipo/mainboard"
+          "label": "Moneycontrol subscription",
+          "url": "https://www.moneycontrol.com/ipo/shriram-food-industry-ltd-sfil-ipodetail/"
         }
       ]
     },
@@ -81,7 +101,7 @@
       "name": "Transline Technologies Limited",
       "symbol": "TRANSLINE",
       "priceBand": "₹252–₹265",
-      "allotmentStatus": "Check registrar for final status",
+      "allotmentStatus": "Allotment status: check registrar",
       "allotmentDate": "2026-12-31",
       "dematDate": "2027-01-01",
       "listingDate": "2027-01-04",
@@ -91,26 +111,22 @@
       "subscriptionBreakdown": {
         "qib": 1.64,
         "nii": 36.42,
-        "retail": 7.85
+        "retail": 7.86
       },
       "subscriptionHistory": [
         {
           "day": "Final · 30 Dec",
           "qib": 1.64,
           "nii": 36.42,
-          "retail": 7.85,
+          "retail": 7.86,
           "total": 12.2
         }
       ],
       "gmpHistory": [],
       "sources": [
         {
-          "label": "Subscription data",
-          "url": "https://chanakyanipothi.com/ipo-subscription-status/"
-        },
-        {
-          "label": "IPO dates and listing",
-          "url": "https://www.indmoney.com/ipo/mainboard"
+          "label": "Financial Express allotment",
+          "url": "https://www.financialexpress.com/market/ipo-news/transline-technologies-ipo-allotment-check-status-online-on-bse-nse-and-bigshare-services/4423222/"
         }
       ]
     }
