@@ -200,7 +200,7 @@ export default {
     }
     try {
       const cache = caches.default;
-      const cacheKey = new Request("https://ipo-pulse-cache.local/api/snapshot-v2");
+      const cacheKey = new Request("https://ipo-pulse-cache.local/api/snapshot-v3");
       const cached = await cache.match(cacheKey);
       if (cached) return new Response(cached.body, { status: 200, headers: { ...headers, "Content-Type": "application/json", "Cache-Control": "public, max-age=300" } });
       const data = await buildSnapshot(env.EJI_API_KEY);
