@@ -91,10 +91,11 @@ async function buildSnapshot(key) {
     apiGet("/api/ipo?status=closed&segment=mainboard&limit=100", key),
     apiGet("/api/ipo/gmp?days=90", key).catch(() => [])
   ]);
-  const activeRaw = [...(openRows || []), ...(upcomingRows || [])];
+  const mainboardOnly = rows => (rows || []).filter(x => String(x.segment || "").toLowerCase() === "mainboard");
+  const activeRaw = [...mainboardOnly(openRows), ...mainboardOnly(upcomingRows)];
   const active = activeRaw.map(issueBase);
   const today = new Date().toISOString().slice(0, 10);
-  const closed = (closedRows || [])
+  const closed = mainboardOnly(closedRows)
     .filter(x => x.listingDate && x.listingDate >= today)
     .map(x => ({
       ...issueBase(x),
@@ -109,12 +110,34 @@ async function buildSnapshot(key) {
     }));
 
   const enrichedActive = await Promise.all(active.map(x => addSubscription(x, key)));
+  const enrichedClosed = await Promise.all(closed.map(async issue => {
+    if (!issue.symbol) return issue;
+    const [sub, allotment] = await Promise.all([
+      apiGet("/api/ipo/" + encodeURIComponent(issue.symbol) + "/subscription?history=true", key).catch(() => null),
+      apiGet("/api/ipo/" + encodeURIComponent(issue.symbol) + "/allotment", key).catch(() => null)
+    ]);
+    const rows = unwrapHistory(sub).map(snapshot);
+    issue.subscriptionHistory = rows;
+    const latest = rows[rows.length - 1];
+    if (latest) {
+      issue.subscription = { total: latest.total };
+      issue.subscriptionBreakdown = { qib: latest.qib, nii: latest.nii, retail: latest.retail };
+    }
+    if (allotment) {
+      issue.allotmentDate = allotment.allotmentDate || issue.allotmentDate;
+      issue.dematDate = allotment.refundDate || issue.dematDate;
+      issue.listingDate = allotment.listingDate || issue.listingDate;
+      issue.allotmentStatus = allotment.stage || issue.allotmentStatus;
+      issue.registrar = allotment.registrar || null;
+    }
+    return issue;
+  }));
   const recentGmp = (gmpRows || []).filter(g => {
     const board = String(g.board || "").toLowerCase();
     return !board.includes("sme") && (board === "" || board === "ipo" || board.includes("mainboard"));
   });
 
-  for (const issue of [...enrichedActive, ...closed]) {
+  for (const issue of [...enrichedActive, ...enrichedClosed]) {
     const matches = recentGmp.filter(g =>
       (issue.symbol && g.symbol && issue.symbol.toLowerCase() === String(g.symbol).toLowerCase()) ||
       matchName(issue.name, g.name)
@@ -126,7 +149,7 @@ async function buildSnapshot(key) {
       source: g.source || "Third-party GMP source",
       sourceUrl: "https://www.investorgain.com/"
     }));
-    if (closed.some(x => x.symbol === issue.symbol)) issue.gmpHistory = observations;
+    if (enrichedClosed.some(x => x.symbol === issue.symbol)) issue.gmpHistory = observations;
     else if (observations.length) {
       const latest = observations[observations.length - 1];
       issue.gmp = { value: latest.value, source: latest.source, updatedAt: latest.observedAt };
@@ -138,7 +161,7 @@ async function buildSnapshot(key) {
     source: "NSE data via EJI API; GMP from Investorgain (unofficial)",
     disclaimer: "GMP is an unofficial off-exchange estimate, not a regulated price or forecast. IPO information can be delayed; verify dates and figures with NSE and the issuer.",
     ipos: enrichedActive,
-    closed
+    closed: enrichedClosed
   };
 }
 
@@ -154,10 +177,16 @@ export default {
       return Response.json({ error: "EJI_API_KEY is not configured" }, { status: 503, headers });
     }
     try {
+      const cache = caches.default;
+      const cacheKey = new Request("https://ipo-pulse-cache.local/api/snapshot");
+      const cached = await cache.match(cacheKey);
+      if (cached) return new Response(cached.body, { status: 200, headers: { ...headers, "Content-Type": "application/json", "Cache-Control": "public, max-age=300" } });
       const data = await buildSnapshot(env.EJI_API_KEY);
-      return Response.json(data, {
+      const response = Response.json(data, {
         headers: { ...headers, "Cache-Control": "public, max-age=300", "X-Content-Type-Options": "nosniff" }
       });
+      await cache.put(cacheKey, response.clone());
+      return response;
     } catch (error) {
       return Response.json({ error: "Live IPO data is temporarily unavailable", detail: error.message }, {
         status: 502, headers: { ...headers, "Cache-Control": "no-store" }
