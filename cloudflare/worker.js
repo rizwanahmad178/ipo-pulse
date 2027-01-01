@@ -160,7 +160,7 @@ async function buildSnapshot(key) {
         sourceUrl: "https://www.investorgain.com/"
       };
     }).filter(Boolean).sort((a, b) => String(a.observedAt).localeCompare(String(b.observedAt)));
-    if (enrichedClosed.some(x => x.symbol === issue.symbol)) issue.gmpHistory = observations;
+    if (enrichedClosed.includes(issue)) issue.gmpHistory = observations;
     else if (observations.length) {
       const latest = observations[observations.length - 1];
       issue.gmp = { value: latest.value, source: latest.source, updatedAt: latest.observedAt };
