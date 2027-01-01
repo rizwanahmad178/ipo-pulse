@@ -86,24 +86,35 @@ async function addSubscription(issue, key) {
 }
 
 async function buildSnapshot(key) {
-  const [openRows, upcomingRows, closedRows, gmpRows] = await Promise.all([
+  const [openRows, upcomingRows, closedRows, listedRows, gmpRows] = await Promise.all([
     apiGet("/api/ipo?status=open&segment=mainboard&limit=100", key),
     apiGet("/api/ipo?status=upcoming&segment=mainboard&limit=100", key),
     apiGet("/api/ipo?status=closed&segment=mainboard&limit=100", key),
+    apiGet("/api/ipo?status=listed&segment=mainboard&limit=100", key),
     apiGet("/api/ipo/gmp?days=90", key).catch(() => [])
   ]);
   const mainboardOnly = rows => (rows || []).filter(x => !x.segment || String(x.segment).toLowerCase() === "mainboard");
   const activeRaw = [...mainboardOnly(openRows), ...mainboardOnly(upcomingRows)];
   const active = activeRaw.map(issueBase);
-  const today = new Date().toISOString().slice(0, 10);
-  const closed = mainboardOnly(closedRows)
-    .filter(x => x.listingDate && x.listingDate >= today)
+  const cutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const recentClosed = [
+    ...mainboardOnly(closedRows).filter(x => x.closeDate && x.closeDate >= cutoff),
+    ...mainboardOnly(listedRows).filter(x => (x.listingDate && x.listingDate >= cutoff) || (x.closeDate && x.closeDate >= cutoff))
+  ];
+  const seenClosed = new Set();
+  const closed = recentClosed
+    .filter(x => {
+      const key = String(x.symbol || x.company || "") + "|" + String(x.openDate || "");
+      if (seenClosed.has(key)) return false;
+      seenClosed.add(key);
+      return true;
+    })
     .map(x => ({
       ...issueBase(x),
       allotmentDate: x.allotmentDate || "",
       dematDate: x.refundDate || "",
       listingDate: x.listingDate || "",
-      allotmentStatus: x.allotmentDate ? "Allotment date announced" : "Bidding closed",
+      allotmentStatus: x.status === "listed" ? "Listed" : (x.allotmentDate ? "Allotment date announced" : "Bidding closed"),
       subscriptionBreakdown: {},
       subscriptionHistory: [],
       gmpHistory: [],
@@ -160,6 +171,14 @@ async function buildSnapshot(key) {
 
   return {
     updatedAt: new Date().toISOString(),
+    diagnostics: {
+      openMainboardCount: mainboardOnly(openRows).length,
+      upcomingMainboardCount: mainboardOnly(upcomingRows).length,
+      closedMainboardCount: mainboardOnly(closedRows).length,
+      listedMainboardCount: mainboardOnly(listedRows).length,
+      gmpRowsReceived: (gmpRows || []).length,
+      recentClosedCount: closed.length
+    },
     source: "NSE data via EJI API; GMP from Investorgain (unofficial)",
     disclaimer: "GMP is an unofficial off-exchange estimate, not a regulated price or forecast. IPO information can be delayed; verify dates and figures with NSE and the issuer.",
     ipos: enrichedActive,
