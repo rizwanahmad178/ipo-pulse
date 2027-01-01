@@ -1,10 +1,9 @@
 const API = "https://fin.ejiapi.com";
 const ALLOWED_ORIGIN = "https://rizwanahmad178.github.io";
 
-function cors(origin) {
-  const allowed = origin === ALLOWED_ORIGIN ? origin : ALLOWED_ORIGIN;
+function cors() {
   return {
-    "Access-Control-Allow-Origin": allowed,
+    "Access-Control-Allow-Origin": ALLOWED_ORIGIN,
     "Access-Control-Allow-Methods": "GET, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type",
     "Vary": "Origin"
@@ -13,149 +12,155 @@ function cors(origin) {
 
 async function apiGet(path, key) {
   const response = await fetch(API + path, {
-    headers: { "x-api-key": key, "Accept": "application/json" },
-    cf: { cacheTtl: 0, cacheEverything: false }
+    headers: { "x-api-key": key, "Accept": "application/json" }
   });
-  if (!response.ok) throw new Error("IPO data provider returned HTTP " + response.status);
   const body = await response.json();
-  if (body.status && body.status !== "success") throw new Error(body.message || "IPO data provider error");
+  if (!response.ok || body.status !== "success") {
+    throw new Error(body.detail || body.message || ("Provider HTTP " + response.status));
+  }
   return body.data;
 }
 
-function num(v) {
+function n(v) {
   if (v === null || v === undefined || v === "") return null;
-  const n = Number(v);
-  return Number.isFinite(n) ? n : null;
+  const x = Number(v);
+  return Number.isFinite(x) ? x : null;
 }
-
-function categoryValue(categories, terms) {
-  const item = (categories || []).find(x => {
-    const label = String(x.category || x.name || "").toLowerCase();
-    return terms.some(term => label.includes(term));
+function cat(categories, terms) {
+  const row = (categories || []).find(x => {
+    const name = String(x.category || "").toLowerCase();
+    return terms.some(t => name.includes(t));
   });
-  return item ? num(item.times) : null;
+  return row ? n(row.times) : null;
 }
-
-function subscriptionSnapshot(snapshot) {
-  const categories = snapshot.categories || [];
-  return {
-    day: snapshot.asOf || snapshot.updatedAt || "Latest",
-    qib: categoryValue(categories, ["qualified institutional", "qib"]),
-    nii: categoryValue(categories, ["non-institutional", "nii", "non institutional"]),
-    retail: categoryValue(categories, ["retail individual", "retail"]),
-    total: num(snapshot.totalTimes ?? snapshot.subscriptionTimes)
-  };
-}
-
 function issueBase(x) {
-  const low = num(x.priceBandLow);
-  const high = num(x.priceBandHigh);
+  const low = n(x.priceBandLow), high = n(x.priceBandHigh);
   return {
-    name: x.company || x.name || "IPO name unavailable",
+    name: x.company || "Name unavailable",
     symbol: x.symbol || "",
     openDate: x.openDate || "",
     closeDate: x.closeDate || "",
     priceBand: low !== null && high !== null ? (low === high ? "₹" + low : "₹" + low + "–₹" + high) : "Not announced",
-    subscription: { total: num(x.subscriptionTimes) },
-    subscriptionHistory: []
+    subscription: { total: n(x.subscriptionTimes) },
+    subscriptionHistory: [],
+    source: "NSE via EJI API"
   };
 }
-
-function matchGmp(issue, rows) {
-  const name = String(issue.name || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-  return (rows || []).filter(g => {
-    if (issue.symbol && g.symbol && String(issue.symbol).toLowerCase() === String(g.symbol).toLowerCase()) return true;
-    const gn = String(g.name || g.company || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-    return name && gn && (name.includes(gn) || gn.includes(name));
-  }).sort((a,b) => String(a.asOf || "").localeCompare(String(b.asOf || "")));
+function unwrapHistory(data) {
+  if (Array.isArray(data)) return data;
+  if (Array.isArray(data.history)) return data.history;
+  return data ? [data] : [];
+}
+function snapshot(s) {
+  const categories = s.categories || [];
+  return {
+    day: s.asOf || "Latest",
+    qib: cat(categories, ["qualified institutional", "(qib", "qibs"]),
+    nii: cat(categories, ["non-institutional", "(nii", "niis"]),
+    retail: cat(categories, ["retail individual", "retail"]),
+    total: n(s.totalTimes)
+  };
+}
+function matchName(a, b) {
+  const clean = v => String(v || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const x = clean(a), y = clean(b);
+  return x && y && (x === y || x.includes(y) || y.includes(x));
 }
 
-async function withSubscription(issue, key) {
+async function addSubscription(issue, key) {
   if (!issue.symbol) return issue;
   try {
-    const result = await apiGet("/api/ipo/" + encodeURIComponent(issue.symbol) + "/subscription?history=true", key);
-    const raw = Array.isArray(result) ? result : (Array.isArray(result.history) ? result.history : [result]);
-    const snapshots = raw.map(subscriptionSnapshot).filter(x => x.total !== null || x.qib !== null || x.nii !== null || x.retail !== null);
-    if (snapshots.length) {
-      issue.subscriptionHistory = snapshots;
-      const last = snapshots[snapshots.length - 1];
-      issue.subscription = { total: last.total };
-      issue.subscriptionBreakdown = { qib: last.qib, nii: last.nii, retail: last.retail };
+    const data = await apiGet("/api/ipo/" + encodeURIComponent(issue.symbol) + "/subscription?history=true", key);
+    const rows = unwrapHistory(data).map(snapshot);
+    issue.subscriptionHistory = rows;
+    const latest = rows[rows.length - 1];
+    if (latest) {
+      issue.subscription = { total: latest.total };
+      issue.subscriptionBreakdown = { qib: latest.qib, nii: latest.nii, retail: latest.retail };
     }
-  } catch (e) {
-    issue.subscriptionError = "Subscription details temporarily unavailable";
+  } catch (_) {
+    issue.subscriptionNote = "Subscription history unavailable from provider";
   }
   return issue;
 }
 
-async function snapshot(key) {
-  const [open, upcoming, closed, gmp] = await Promise.all([
-    apiGet("/api/ipo?segment=mainboard&status=open&limit=100", key),
-    apiGet("/api/ipo?segment=mainboard&status=upcoming&limit=100", key),
-    apiGet("/api/ipo?segment=mainboard&status=closed&limit=100", key),
-    apiGet("/api/ipo/gmp?days=60", key).catch(() => [])
+async function buildSnapshot(key) {
+  const [openRows, upcomingRows, closedRows, gmpRows] = await Promise.all([
+    apiGet("/api/ipo?status=open&segment=mainboard&limit=100", key),
+    apiGet("/api/ipo?status=upcoming&segment=mainboard&limit=100", key),
+    apiGet("/api/ipo?status=closed&segment=mainboard&limit=100", key),
+    apiGet("/api/ipo/gmp?days=90", key).catch(() => [])
   ]);
-  const gmpRows = Array.isArray(gmp) ? gmp.filter(x => String(x.board || "").toLowerCase().includes("mainboard") || String(x.board || "").toLowerCase() === "ipo") : [];
-  const active = [...(open || []), ...(upcoming || [])].map(issueBase);
-  const closedIssues = (closed || []).filter(x => !x.listingDate || x.listingDate >= new Date().toISOString().slice(0,10)).map(x => {
-    const b = issueBase(x);
-    return {
-      ...b,
+  const activeRaw = [...(openRows || []), ...(upcomingRows || [])];
+  const active = activeRaw.map(issueBase);
+  const today = new Date().toISOString().slice(0, 10);
+  const closed = (closedRows || [])
+    .filter(x => x.listingDate && x.listingDate >= today)
+    .map(x => ({
+      ...issueBase(x),
       allotmentDate: x.allotmentDate || "",
-      dematDate: x.dematCreditDate || "",
+      dematDate: x.refundDate || "",
       listingDate: x.listingDate || "",
-      allotmentStatus: x.allotmentStatus || "Bidding closed",
+      allotmentStatus: x.allotmentDate ? "Allotment date announced" : "Bidding closed",
       subscriptionBreakdown: {},
+      subscriptionHistory: [],
       gmpHistory: [],
-      sources: [{ label: "Data: EJI API", url: "https://fin.ejiapi.com/ipo" }]
-    };
+      sources: [{ label: "NSE data via EJI API", url: "https://fin.ejiapi.com/ipo/docs" }]
+    }));
+
+  const enrichedActive = await Promise.all(active.map(x => addSubscription(x, key)));
+  const recentGmp = (gmpRows || []).filter(g => {
+    const board = String(g.board || "").toLowerCase();
+    return !board.includes("sme") && (board === "" || board === "ipo" || board.includes("mainboard"));
   });
-  const all = [...active, ...closedIssues];
-  const enriched = await Promise.all(all.map(x => withSubscription(x, key)));
-  for (const issue of enriched) {
-    const matches = matchGmp(issue, gmpRows);
-    const observations = matches.filter(g => num(g.gmp) !== null).map(g => ({
-      value: "₹" + num(g.gmp),
+
+  for (const issue of [...enrichedActive, ...closed]) {
+    const matches = recentGmp.filter(g =>
+      (issue.symbol && g.symbol && issue.symbol.toLowerCase() === String(g.symbol).toLowerCase()) ||
+      matchName(issue.name, g.name)
+    );
+    const observations = matches.filter(g => n(g.gmp) !== null).map(g => ({
+      value: "₹" + n(g.gmp),
       observedAt: g.asOf || "",
-      percent: num(g.gmpPct),
-      source: g.source || "Third-party source",
+      percent: n(g.gmpPct),
+      source: g.source || "Third-party GMP source",
       sourceUrl: "https://www.investorgain.com/"
     }));
-    if (closedIssues.some(c => c.symbol === issue.symbol)) {
-      issue.gmpHistory = observations;
-    } else if (observations.length) {
-      const last = observations[observations.length - 1];
-      issue.gmp = { value: last.value, source: last.source, updatedAt: last.observedAt };
+    if (closed.some(x => x.symbol === issue.symbol)) issue.gmpHistory = observations;
+    else if (observations.length) {
+      const latest = observations[observations.length - 1];
+      issue.gmp = { value: latest.value, source: latest.source, updatedAt: latest.observedAt };
     }
   }
+
   return {
     updatedAt: new Date().toISOString(),
-    source: "Data: EJI API",
-    disclaimer: "IPO data is informational. GMP is unofficial, off-exchange and may be inaccurate or delayed. Verify material details with NSE/BSE and the issuer's official documents.",
-    ipos: enriched.filter(x => active.some(a => a.symbol === x.symbol)),
-    closed: enriched.filter(x => closedIssues.some(c => c.symbol === x.symbol))
+    source: "NSE data via EJI API; GMP from Investorgain (unofficial)",
+    disclaimer: "GMP is an unofficial off-exchange estimate, not a regulated price or forecast. IPO information can be delayed; verify dates and figures with NSE and the issuer.",
+    ipos: enrichedActive,
+    closed
   };
 }
 
 export default {
   async fetch(request, env) {
-    const origin = request.headers.get("Origin") || "";
-    const headers = cors(origin);
+    const headers = cors();
     if (request.method === "OPTIONS") return new Response(null, { headers });
     const url = new URL(request.url);
     if (url.pathname !== "/api/snapshot" || request.method !== "GET") {
       return new Response("Not found", { status: 404, headers });
     }
-    if (!env.EJI_API_KEY) return Response.json({ error: "EJI_API_KEY is not configured" }, { status: 503, headers });
+    if (!env.EJI_API_KEY) {
+      return Response.json({ error: "EJI_API_KEY is not configured" }, { status: 503, headers });
+    }
     try {
-      const data = await snapshot(env.EJI_API_KEY);
+      const data = await buildSnapshot(env.EJI_API_KEY);
       return Response.json(data, {
-        headers: { ...headers, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" }
+        headers: { ...headers, "Cache-Control": "public, max-age=300", "X-Content-Type-Options": "nosniff" }
       });
     } catch (error) {
       return Response.json({ error: "Live IPO data is temporarily unavailable", detail: error.message }, {
-        status: 502,
-        headers: { ...headers, "Cache-Control": "no-store" }
+        status: 502, headers: { ...headers, "Cache-Control": "no-store" }
       });
     }
   }
