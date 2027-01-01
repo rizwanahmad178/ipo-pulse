@@ -121,29 +121,12 @@ async function buildSnapshot(key) {
       sources: [{ label: "NSE data via EJI API", url: "https://fin.ejiapi.com/ipo/docs" }]
     }));
 
-  const enrichedActive = await Promise.all(active.map(x => addSubscription(x, key)));
-  const enrichedClosed = await Promise.all(closed.map(async issue => {
-    if (!issue.symbol) return issue;
-    const [sub, allotment] = await Promise.all([
-      apiGet("/api/ipo/" + encodeURIComponent(issue.symbol) + "/subscription?history=true", key).catch(() => null),
-      apiGet("/api/ipo/" + encodeURIComponent(issue.symbol) + "/allotment", key).catch(() => null)
-    ]);
-    const rows = unwrapHistory(sub).map(snapshot);
-    issue.subscriptionHistory = rows;
-    const latest = rows[rows.length - 1];
-    if (latest) {
-      issue.subscription = { total: latest.total };
-      issue.subscriptionBreakdown = { qib: latest.qib, nii: latest.nii, retail: latest.retail };
-    }
-    if (allotment) {
-      issue.allotmentDate = allotment.allotmentDate || issue.allotmentDate;
-      issue.dematDate = allotment.refundDate || issue.dematDate;
-      issue.listingDate = allotment.listingDate || issue.listingDate;
-      issue.allotmentStatus = allotment.stage || issue.allotmentStatus;
-      issue.registrar = allotment.registrar?.name || null;
-      issue.registrarUrl = allotment.registrar?.statusUrl || null;
-    }
-    return issue;
+  // Keep each Worker invocation below Cloudflare's subrequest limit.
+  // Fetch subscription history only for a small number of active IPOs.
+  const enrichedActive = await Promise.all(active.slice(0, 12).map(x => addSubscription(x, key)));
+  const enrichedClosed = closed.map(issue => ({
+    ...issue,
+    subscriptionNote: "Historical subscription enrichment is not included in this snapshot."
   }));
   const recentGmp = (gmpRows || []).filter(g => {
     const board = String(g.board || "").toLowerCase();
@@ -199,7 +182,7 @@ export default {
     }
     try {
       const cache = caches.default;
-      const cacheKey = new Request("https://ipo-pulse-cache.local/api/snapshot");
+      const cacheKey = new Request("https://ipo-pulse-cache.local/api/snapshot-v2");
       const cached = await cache.match(cacheKey);
       if (cached) return new Response(cached.body, { status: 200, headers: { ...headers, "Content-Type": "application/json", "Cache-Control": "public, max-age=300" } });
       const data = await buildSnapshot(env.EJI_API_KEY);
