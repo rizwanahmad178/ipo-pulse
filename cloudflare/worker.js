@@ -62,10 +62,14 @@ function snapshot(s) {
     total: n(s.totalTimes)
   };
 }
+function normalizeCompany(v) {
+  return String(v || "").toLowerCase()
+    .replace(/\\b(private|limited|ltd|pvt|incorporated|inc|corporation|corp|company|co)\\b/g, "")
+    .replace(/[^a-z0-9]/g, "");
+}
 function matchName(a, b) {
-  const clean = v => String(v || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-  const x = clean(a), y = clean(b);
-  return x && y && (x === y || x.includes(y) || y.includes(x));
+  const x = normalizeCompany(a), y = normalizeCompany(b);
+  return Boolean(x && y && (x === y || x.includes(y) || y.includes(x)));
 }
 
 async function addSubscription(issue, key) {
@@ -76,7 +80,7 @@ async function addSubscription(issue, key) {
     issue.subscriptionHistory = rows;
     const latest = rows[rows.length - 1];
     if (latest) {
-      issue.subscription = { total: latest.total };
+      if (latest.total !== null) issue.subscription = { total: latest.total };
       issue.subscriptionBreakdown = { qib: latest.qib, nii: latest.nii, retail: latest.retail };
     }
   } catch (_) {
@@ -121,13 +125,16 @@ async function buildSnapshot(key) {
       sources: [{ label: "NSE data via EJI API", url: "https://fin.ejiapi.com/ipo/docs" }]
     }));
 
-  // Keep each Worker invocation below Cloudflare's subrequest limit.
-  // Fetch subscription history only for a small number of active IPOs.
-  const enrichedActive = await Promise.all(active.slice(0, 12).map(x => addSubscription(x, key)));
-  const enrichedClosed = closed.map(issue => ({
-    ...issue,
-    subscriptionNote: "Historical subscription enrichment is not included in this snapshot."
-  }));
+  // Keep the request count bounded while enriching a useful sample of recent issues.
+  const enrichedActive = await Promise.all(active.slice(0, 10).map(x => addSubscription(x, key)));
+  const closedToEnrich = await Promise.all(closed.slice(0, 20).map(x => addSubscription(x, key)));
+  const enrichedClosed = [
+    ...closedToEnrich,
+    ...closed.slice(20).map(issue => ({
+      ...issue,
+      subscriptionNote: "Historical subscription enrichment is limited to the 20 most recent issues."
+    }))
+  ];
   const recentGmp = (gmpRows || []).filter(g => {
     const board = String(g.board || "").toLowerCase();
     return !board.includes("sme") && (board === "" || board === "ipo" || board.includes("mainboard"));
@@ -138,13 +145,21 @@ async function buildSnapshot(key) {
       (issue.symbol && g.symbol && issue.symbol.toLowerCase() === String(g.symbol).toLowerCase()) ||
       matchName(issue.name, g.name)
     );
-    const observations = matches.filter(g => n(g.gmp) !== null).map(g => ({
-      value: "₹" + n(g.gmp),
-      observedAt: g.asOf || "",
-      percent: n(g.gmpPct),
-      source: g.source || "Third-party GMP source",
-      sourceUrl: "https://www.investorgain.com/"
-    }));
+    const observations = matches.map(g => {
+      const value = n(g.gmp);
+      const low = n(g.gmpLow), high = n(g.gmpHigh);
+      const fallback = low !== null && high !== null && (low !== 0 || high !== 0)
+        ? (low === high ? "₹" + low : "₹" + low + "–₹" + high)
+        : null;
+      if (value === null && !fallback) return null;
+      return {
+        value: value !== null ? "₹" + value : fallback,
+        observedAt: g.asOf || "",
+        percent: n(g.gmpPct),
+        source: g.source || "Third-party GMP source",
+        sourceUrl: "https://www.investorgain.com/"
+      };
+    }).filter(Boolean).sort((a, b) => String(a.observedAt).localeCompare(String(b.observedAt)));
     if (enrichedClosed.some(x => x.symbol === issue.symbol)) issue.gmpHistory = observations;
     else if (observations.length) {
       const latest = observations[observations.length - 1];
@@ -160,6 +175,9 @@ async function buildSnapshot(key) {
       closedMainboardCount: mainboardOnly(closedRows).length,
       listedMainboardCount: mainboardOnly(listedRows).length,
       gmpRowsReceived: (gmpRows || []).length,
+      gmpRowsWithValues: recentGmp.filter(g => n(g.gmp) !== null || (n(g.gmpLow) !== null && n(g.gmpHigh) !== null && (n(g.gmpLow) !== 0 || n(g.gmpHigh) !== 0))).length,
+      gmpMatchedIssueCount: [...enrichedActive, ...enrichedClosed].filter(issue => recentGmp.some(g => ((issue.symbol && g.symbol && issue.symbol.toLowerCase() === String(g.symbol).toLowerCase()) || matchName(issue.name, g.name)) && (n(g.gmp) !== null || n(g.gmpLow) !== null || n(g.gmpHigh) !== null))).length,
+      subscriptionEnrichedClosedCount: closedToEnrich.length,
       recentClosedCount: closed.length
     },
     source: "NSE data via EJI API; GMP from Investorgain (unofficial)",
