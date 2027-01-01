@@ -48,7 +48,7 @@ function issueBase(x) {
 }
 function unwrapHistory(data) {
   if (Array.isArray(data)) return data;
-  if (Array.isArray(data.history)) return data.history;
+  if (data && Array.isArray(data.history)) return data.history;
   return data ? [data] : [];
 }
 function snapshot(s) {
