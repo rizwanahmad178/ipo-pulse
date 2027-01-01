@@ -36,6 +36,7 @@ function cat(categories, terms) {
 function issueBase(x) {
   const low = n(x.priceBandLow), high = n(x.priceBandHigh);
   return {
+    segment: x.segment || "",
     name: x.company || "Name unavailable",
     symbol: x.symbol || "",
     openDate: x.openDate || "",
@@ -57,7 +58,7 @@ function snapshot(s) {
     day: s.asOf || "Latest",
     qib: cat(categories, ["qualified institutional", "(qib", "qibs"]),
     nii: cat(categories, ["non-institutional", "(nii", "niis"]),
-    retail: cat(categories, ["retail individual", "retail"]),
+    retail: cat(categories, ["retail individual", "retail", "(rii"]),
     total: n(s.totalTimes)
   };
 }
@@ -91,7 +92,7 @@ async function buildSnapshot(key) {
     apiGet("/api/ipo?status=closed&segment=mainboard&limit=100", key),
     apiGet("/api/ipo/gmp?days=90", key).catch(() => [])
   ]);
-  const mainboardOnly = rows => (rows || []).filter(x => String(x.segment || "").toLowerCase() === "mainboard");
+  const mainboardOnly = rows => (rows || []).filter(x => !x.segment || String(x.segment).toLowerCase() === "mainboard");
   const activeRaw = [...mainboardOnly(openRows), ...mainboardOnly(upcomingRows)];
   const active = activeRaw.map(issueBase);
   const today = new Date().toISOString().slice(0, 10);
@@ -128,7 +129,8 @@ async function buildSnapshot(key) {
       issue.dematDate = allotment.refundDate || issue.dematDate;
       issue.listingDate = allotment.listingDate || issue.listingDate;
       issue.allotmentStatus = allotment.stage || issue.allotmentStatus;
-      issue.registrar = allotment.registrar || null;
+      issue.registrar = allotment.registrar?.name || null;
+      issue.registrarUrl = allotment.registrar?.statusUrl || null;
     }
     return issue;
   }));
